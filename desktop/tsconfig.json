@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","lib":["DOM","DOM.Iterable","ES2022"],"strict":true,"module":"none","outFile":"ui/app.js","noEmitOnError":true},"files":["frontend/cloud.ts","frontend/main.ts"]}

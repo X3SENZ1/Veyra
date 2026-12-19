@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veyra VPN</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header id="bar">
+      <div id="brand">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="154"
+          height="29"
+          viewBox="0 0 340 64"
+          role="img"
+          aria-label="Veyra"
+        >
+          <path fill="currentColor" d="M0 9 H17 L29 30 L20.5 45 Z" />
+          <path fill="var(--art)" d="M46 9 H64 L37 55 H26 L23 49 Z" />
+          <path
+            transform="translate(80 13) scale(1.72)"
+            fill="currentColor"
+            d="M0 0 H5.4 L13.5 16.3 L21.6 0 H27 L15.7 22 H11.3 Z M32 0 H53 V4.2 H32 Z M32 8.9 H50 V13.1 H32 Z M32 17.8 H53 V22 H32 Z M57 0 H63 L71 9.5 L79 0 H85 L73.5 13.6 V22 H68.5 V13.6 Z M90 0 H104.5 C110.4 0 113.8 2.8 113.8 7.4 C113.8 10.9 111.8 13.4 108.1 14.5 L115.5 22 H109 L102.5 15.1 H95 V22 H90 V11 H104.5 C107.3 11 108.9 9.8 108.9 7.5 C108.9 5.4 107.3 4.2 104.5 4.2 H90 Z M119 22 L131 0 H136 L148 22 H142.3 L133.5 5.6 L124.7 22 Z M131.3 16.1 H135.7 L137.9 20.2 H129.1 Z"
+          />
+        </svg>
+      </div>
+      <nav>
+        <button id="homeTab" class="active">Главная</button
+        ><button id="serversTab">Серверы <span id="count"></span></button
+        ><button id="prefs">Настройки</button>
+      </nav>
+      <button id="edit" class="outline">
+        <i data-icon="card"></i>Подписка
+      </button>
+      <button id="min" title="Свернуть">―</button
+      ><button id="close" title="Закрыть">×</button>
+    </header>
+    <main id="home">
+      <div id="hero">
+        <canvas width="614" height="322" id="cloud"></canvas>
+        <section id="controls">
+          <div class="eyebrow"><b>✳</b> Статус подключения</div>
+          <h1 id="status">Veyra VPN</h1>
+          <p id="hint"></p>
+          <div class="row">
+            <button id="vpn" class="primary">
+              <i data-icon="power"></i><span id="action">Подключить</span>
+            </button>
+            <div class="services">
+              <button id="zap">
+                <i data-icon="zap"></i>Zapret<span
+                  class="switch"
+                ></span></button
+              ><button id="tg">
+                <i data-icon="tg"></i>TGWSProxy<span class="switch"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <button id="server">
+        <span id="homeFlag"></span
+        ><span class="grow"
+          ><small>Выбранный сервер</small><span id="selected"></span></span
+        ><code id="protocol"></code><i data-icon="right"></i>
+      </button>
+      <div class="stats">
+        <article>
+          <small><i data-icon="time"></i>Время сеанса</small
+          ><strong id="elapsed">00:00:00</strong>
+        </article>
+        <article>
+          <small><i data-icon="down"></i>Загрузка</small
+          ><strong id="download">0 Б/с</strong
+          ><svg viewBox="0 0 100 32"><polyline id="rx" /></svg>
+        </article>
+        <article>
+          <small><i data-icon="up"></i>Отдача</small
+          ><strong id="upload">0 Б/с</strong
+          ><svg viewBox="0 0 100 32"><polyline id="tx" /></svg>
+        </article>
+      </div>
+    </main>
+    <main id="locations" hidden>
+      <div class="row title">
+        <b>✳</b>
+        <h2>Серверы</h2>
+        <small id="number"></small
+        ><label class="input"
+          ><i data-icon="search"></i
+          ><input
+            id="query"
+            placeholder="Поиск по названию или протоколу"
+            maxlength="150"
+          /><button id="clear" hidden>×</button></label
+        >
+      </div>
+      <form id="subscription" hidden>
+        <input
+          type="password"
+          id="url"
+          autocomplete="off"
+          placeholder="Ссылка на подписку https://…"
+        /><button type="button" class="outline" id="paste">Вставить</button
+        ><button type="submit" class="primary" id="fetch">
+          Загрузить серверы
+        </button>
+      </form>
+      <div id="list" role="listbox" aria-label="Серверы"></div>
+      <div class="row actions">
+        <div class="grow">
+          <div id="total"></div>
+          <p id="feedback"></p>
+        </div>
+        <button id="refresh" class="outline">Обновить подписку</button
+        ><button
+          id="ping"
+          class="outline"
+          title="Проверка напрямую через Wi-Fi или Ethernet"
+        >
+          Проверить пинг</button
+        ><button id="apply" class="primary">Выбрать сервер</button>
+      </div>
+    </main>
+    <footer><span id="indicator"></span><span>TUN　/　XRAY</span></footer>
+    <dialog id="settings">
+      <aside id="tabs"></aside>
+      <div class="settingsBody">
+        <div class="heading">
+          <h2 id="title"></h2>
+          <button id="dismiss" aria-label="Закрыть">×</button>
+        </div>
+        <section id="pane"></section>
+        <div class="bottom">
+          <button class="outline" id="quit">Выйти</button
+          ><button id="cancel" class="outline">Отмена</button
+          ><button id="save" class="primary">Сохранить изменения</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="popup">
+      <h2 id="caption"></h2>
+      <p id="description"></p>
+      <div class="row">
+        <button id="back" class="outline">Закрыть</button
+        ><button id="confirm" class="primary">Выйти</button>
+      </div>
+    </dialog>
+    <div id="toast" popover="manual"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

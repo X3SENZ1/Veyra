@@ -1,0 +1,11 @@
+/node_modules/
+/gen/
+/target/
+/ui/*.ttf
+/ui/app.js
+/icon.ico
+!package.json
+!package-lock.json
+!tsconfig.json
+!tauri.conf.json
+!capabilities/main.json

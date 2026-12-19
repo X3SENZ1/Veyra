@@ -1,0 +1,1 @@
+{"name":"veyra-desktop","private":true,"scripts":{"build":"tsc"},"devDependencies":{"prettier":"^3.10.3","typescript":"~5.9.3"}}
