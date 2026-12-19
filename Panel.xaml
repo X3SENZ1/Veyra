@@ -267,7 +267,7 @@
            </Popup>
           </Grid></ControlTemplate></Button.Template>
          </Button>
-         <Button DockPanel.Dock="Right" Tag="delay" Padding="9,0" Height="30" ToolTip="Время ответа через профиль Xray до www.gstatic.com. Нажми для повторной проверки." AutomationProperties.Name="Измерить задержку">
+         <Button DockPanel.Dock="Right" Tag="delay" Padding="9,0" Height="30" ToolTip="{Binding LatencyHint,TargetNullValue='Три замера через профиль Xray до www.gstatic.com'}" AutomationProperties.Name="Измерить задержку">
           <StackPanel Orientation="Horizontal">
            <Ellipse Width="8" Height="8" Fill="{Binding Signal,TargetNullValue=#8593A6}" Margin="0,0,6,0"/>
            <TextBlock Style="{StaticResource mono}" FontSize="11" VerticalAlignment="Center" Text="{Binding Delay,TargetNullValue=Проверить}"/>

@@ -315,7 +315,7 @@ partial class Panel {
             b.BorderBrush=Paint(selected?"Accent":"Edge");
         }
         Text("TgFile").Text="TgWsProxy_windows.exe";
-        Text("AppVersion").Text="2.8";
+        Text("AppVersion").Text="2.9";
         Text("CoreVersion").Text="Xray 26.11.9";
         Text("Adapter").Text="PulseTun";
     }

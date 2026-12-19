@@ -47,6 +47,14 @@ class Tests {
                 &&!Engine.IsVpn("PulseTun","Wintun Tunnel",(NetworkInterfaceType)53,OperationalStatus.Up)
                 &&!Engine.IsVpn("wifi","Intel Wi-Fi",NetworkInterfaceType.Wireless80211,OperationalStatus.Up)
                 &&!Engine.IsVpn("demo","Wintun Tunnel",(NetworkInterfaceType)53,OperationalStatus.Down),"VPN detection");
+            var measured=new RouteCheck.Result(1300,91,840,80);
+            Check(measured.Median==91&&new RouteCheck.Result(1400,12,17).Median==15&&
+                !new RouteCheck.Result(200,20).Median.HasValue&&!new RouteCheck.Result(200).Median.HasValue,
+                "Warm median, slow startup, outlier and missing samples");
+            Func<string,bool> valid204=header=>RouteCheck.Read204(new MemoryStream(Encoding.ASCII.GetBytes(header)),new byte[128]).GetAwaiter().GetResult();
+            Check(valid204("HTTP/1.1 204 No Content\r\nDate: x\r\n\r\n")&&!valid204("HTTP/1.1 204 No Content\r\n")
+                &&!valid204("HTTP/1.1 302 Found\r\n\r\n")&&!valid204("HTTP/1.1 200 OK\r\n\r\n"),
+                "Valid, incomplete, redirected and unexpected responses");
             Engine.CheckCore();
             const string id="12da2a35-27b4-40b7-8044-f444001d9570";
             string links=String.Join("\n", new[]{

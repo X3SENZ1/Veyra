@@ -32,10 +32,25 @@ partial class Profile:INotifyPropertyChanged {
         }
     }
     public long? Milliseconds {get;private set;}
-    public void SetLatency(long? value){
-        Milliseconds=value;
-        if(!value.HasValue){Indicate("Нет ответа","#AB8890");return;}
-        long ms=value.Value;
+    public string LatencyHint {get;private set;}
+    public bool Responded {get;private set;}
+    public void RestoreLatency(){
+        if(Milliseconds.HasValue)ShowLatency(Milliseconds.Value);
+        else Indicate(LatencyHint==null?"Проверить":Responded?"Мало данных":"Нет ответа","#8593A6");
+    }
+    public void SetLatency(RouteCheck.Result result){
+        var value=Milliseconds=result==null?null:result.Median;
+        Responded=result!=null&&result.First>0;
+        LatencyHint=(!Responded?"Нет первого ответа":
+            "Первый ответ — "+result.First+" мс\n"+
+            (result.Samples.Length==0?"Нет повторных ответов":"Замеры — "+String.Join(" · ",result.Samples)+" мс")+
+            (value.HasValue?"\nМедиана — "+value.Value+" мс   ·   Разброс — "+(result.Samples.Max()-result.Samples.Min())+" мс":"\nНедостаточно замеров"))+
+            "\nЧерез профиль до www.gstatic.com. Нажми для повтора.";
+        if(PropertyChanged!=null)PropertyChanged(this,new PropertyChangedEventArgs("LatencyHint"));
+        if(!value.HasValue){Indicate(Responded?"Мало данных":"Нет ответа","#AB8890");return;}
+        ShowLatency(value.Value);
+    }
+    void ShowLatency(long ms){
         Indicate(ms+" мс",ms<100?"#40C97A":ms<200?"#EDB23B":"#ED7366");
     }
 }
@@ -50,7 +65,7 @@ partial class Panel {
     }
     void StopChecks(){
         pingGeneration++;checking=false;
-        if(checks!=null){checks.Cancel();checks=null; if(shown!=null)foreach(var p in shown.Items)if(p.Delay=="…")p.SetLatency(p.Milliseconds);}
+        if(checks!=null){checks.Cancel();checks=null; if(shown!=null)foreach(var p in shown.Items)if(p.Delay=="…")p.RestoreLatency();}
     }
     void StartChecks(){
         if(loading||checking||shown==null||shown.Items.Count==0)return;
@@ -62,7 +77,7 @@ partial class Panel {
         var source=checks=new CancellationTokenSource();
         foreach(var p in items)p.Indicate("…","#679DE4");
         EnableActions();if(all)ShowCount();
-        Action<Profile,long?> report=(p,ms)=>{
+        Action<Profile,RouteCheck.Result> report=(p,ms)=>{
             W.Dispatcher.Invoke(()=>{
                 if(generation!=pingGeneration)return;
                 p.SetLatency(ms);checkedCount++;
@@ -74,7 +89,7 @@ partial class Panel {
             if(mockPing!=null){
                 for(int i=0;i<items.Length;i+=8){
                     source.Token.ThrowIfCancellationRequested();
-                    await Task.WhenAll(items.Skip(i).Take(8).Select(async p=>report(p,await mockPing(p.Host))));
+                    await Task.WhenAll(items.Skip(i).Take(8).Select(async p=>{var ms=await mockPing(p.Host);report(p,ms.HasValue?new RouteCheck.Result(250,ms.Value,ms.Value,ms.Value):null);}));
                 }
             }else
 #endif
@@ -95,9 +110,11 @@ partial class Panel {
     internal static int CheckLatency(List<Profile> items){
         var values=new List<long>();
         RouteCheck.Run(items.ToArray(),System.Threading.CancellationToken.None,(p,ms)=>{
-            p.SetLatency(ms);lock(values)if(ms.HasValue)values.Add(ms.Value);
+            p.SetLatency(ms);lock(values)if(p.Milliseconds.HasValue)values.Add(p.Milliseconds.Value);
         }).GetAwaiter().GetResult();
         foreach(var g in items.GroupBy(p=>p.Protection))Console.WriteLine("OK {0}={1}/{2}",g.Key,g.Count(p=>p.Milliseconds.HasValue),g.Count());
+        var first=items.Count(p=>p.Responded);
+        Console.WriteLine("Initial response={0}",first);
         values.Sort();
         Console.WriteLine("Replies={0} missing={1} unique={2}",values.Count,items.Count-values.Count,values.Distinct().Count());
         if(values.Count>0)Console.WriteLine("Min={0} median={1} max={2}",values.First(),values[values.Count/2],values.Last());
@@ -136,6 +153,7 @@ partial class Panel {
         ClickTest("Home");await Task.Delay(120);
         if(checking||calls!=launched||active!=0)throw new Exception("Ping queue still active");
         mockPing=null;
+        if(original[60].LatencyHint==null||!original[60].LatencyHint.Contains("Медиана — 40 мс"))throw new Exception("Latency tooltip");
         Console.WriteLine("OK manual ping, 62 profiles, duplicate hosts, ties, timeout last, search, selection, reopen and stop");
     }
 #endif
