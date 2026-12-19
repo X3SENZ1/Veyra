@@ -8,6 +8,7 @@ type Profile = {
   protocol: string;
 };
 type Snapshot = {
+  zapProfiles: string[];
   items: Profile[];
   selected: number;
   options: string;
@@ -22,6 +23,7 @@ type Reading = {
   reason: string;
 };
 type Live = {
+  zapActive?: number | null;
   seconds: number | null;
   network: { tun: boolean; external: boolean; rx: number; tx: number };
   zap: boolean;
@@ -31,6 +33,7 @@ type Live = {
   direct: string | null;
 };
 type Prefs = {
+  zapProfile: number;
   theme: number;
   hex: string;
   shape: number;
@@ -344,6 +347,7 @@ function parsePrefs(s: string): Prefs {
   const a = s.split(" "),
     m = s.match(/look=([0-3])\.(auto|[a-fA-F0-9]{6})\.([0-3])\.([0-2])/);
   return {
+    zapProfile: Number(s.match(/(?:^| )zap-(\d+)(?: |$)/)?.[1] ?? 0),
     theme: +(m?.[1] ?? 0),
     hex: m && m[2] != "auto" ? m[2] : "",
     shape: +(m?.[3] ?? 0),
@@ -362,6 +366,7 @@ function encode(p: Prefs) {
       p.speed ? "speed" : "total",
       p.graphs ? "graphs" : "no-graphs",
       "2.0.0",
+      "zap-" + p.zapProfile,
       p.motion ? "motion" : "no-motion",
       "look=" + [p.theme, p.hex || "auto", p.shape, p.rate].join("."),
     ].join(" ") + (p.mouse ? "" : " passive")
@@ -374,6 +379,7 @@ let model: Snapshot = {
     draft: false,
     error: "",
     options: "",
+    zapProfiles: ["General"],
   },
   prefs = parsePrefs(""),
   edit = { ...prefs },
@@ -610,7 +616,10 @@ async function poll() {
     rx = n.rx;
     tx = n.tx;
     lastTime = now;
+    const refreshZap =
+      settings.open && tab === 3 && next.zapActive !== live.zapActive;
     live = next;
+    if (refreshZap) drawSettings();
     display();
   } catch (e) {
     text("indicator", "Сеть недоступна");
@@ -1019,6 +1028,67 @@ function details(rows: Record<string, string>) {
     "</div>"
   );
 }
+function zapOptions() {
+  const names = model.zapProfiles ?? ["General"];
+  const groups = [
+    "Основной",
+    "Альтернативные",
+    "Экспериментальный",
+    "FAKE TLS AUTO",
+    "SIMPLE FAKE",
+  ];
+  const group = (name: string) =>
+    name === "General"
+      ? 0
+      : name.startsWith("ALT")
+        ? 1
+        : name === "EXP"
+          ? 2
+          : name.startsWith("FAKE")
+            ? 3
+            : 4;
+  const options = groups
+    .map(
+      (label, g) =>
+        '<optgroup label="' +
+        label +
+        '">' +
+        names
+          .map((name, i) =>
+            group(name) === g
+              ? '<option value="' +
+                i +
+                '" ' +
+                (i === edit.zapProfile ? "selected" : "") +
+                ">" +
+                esc(name) +
+                "</option>"
+              : "",
+          )
+          .join("") +
+        "</optgroup>",
+    )
+    .join("");
+  return (
+    '<label class="zap-label" for="zapProfile">Профиль Zapret</label><select id="zapProfile">' +
+    options +
+    '</select><p id="zapHint">' +
+    zapHint() +
+    "</p>"
+  );
+}
+function zapHint() {
+  if (live.zap && live.zapActive !== edit.zapProfile)
+    return "После сохранения выключи и снова включи Zapret, чтобы применить профиль.";
+  return "Сохрани выбор. При следующем включении Zapret запустится с этим профилем.";
+}
+$("pane").addEventListener("change", (e) => {
+  const field = e.target;
+  if (field instanceof HTMLSelectElement && field.id === "zapProfile") {
+    edit.zapProfile = Number(field.value);
+    text("zapHint", zapHint());
+  }
+});
 function drawSettings() {
   text("title", tabs[tab]);
   $("tabs").innerHTML = tabs
@@ -1117,10 +1187,12 @@ function drawSettings() {
         }) +
         "<p>Проверка пинга подключается к серверам подписки напрямую через физический адаптер. Они увидят адрес провайдера. Остальной трафик использует обычные маршруты Windows.</p>",
       () =>
-        section("Встроенный Zapret") +
+        zapOptions() +
         details({
           Состояние: live.zap ? "Включён" : "Выключен",
-          Профиль: "General · 2.0.0",
+          "Активный профиль": live.zap
+            ? (model.zapProfiles?.[live.zapActive ?? 0] ?? "General")
+            : "—",
           Модуль: "VeyraNetwork",
         }) +
         "<p>При включении Windows запросит права администратора для сетевого модуля. При выходе из Veyra фильтр отключится.</p>",
@@ -1289,6 +1361,7 @@ async function start() {
     model = await api("init");
     selected = model.selected;
     prefs = parsePrefs(model.options);
+    if (!model.zapProfiles?.[prefs.zapProfile]) prefs.zapProfile = 0;
     theme(prefs);
     display();
     await poll();

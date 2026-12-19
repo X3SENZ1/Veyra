@@ -28,7 +28,7 @@ impl Library {
         }
     }
     fn snapshot(&self) -> V {
-        json!({"items":self.items,"selected":self.draft.as_ref().unwrap_or(&self.active).index,"draft":self.draft.is_some(),"saved":!self.active.link.is_empty(),"options":self.opts,"error":self.error})
+        json!({"items":self.items,"selected":self.draft.as_ref().unwrap_or(&self.active).index,"draft":self.draft.is_some(),"saved":!self.active.link.is_empty(),"zapProfiles":services::PROFILES.lines().collect::<Vec<_>>(),"options":self.opts,"error":self.error})
     }
     fn load() -> Self {
         let mut lib = Self {
@@ -137,7 +137,7 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
         };
         let (tg, port) = services::telegram_status();
         return Ok(
-            json!({"network":net,"direct":net.direct.as_ref().map(|d|&d.0),"seconds":elapsed,"zap":services::running(),"tg":tg,"port":port,"ready":tg}),
+            json!({"network":net,"direct":net.direct.as_ref().map(|d|&d.0),"seconds":elapsed,"zap":services::running(),"zapActive":services::active_profile(),"tg":tg,"port":port,"ready":tg}),
         );
     }
     if op == "init" {
@@ -192,10 +192,11 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
             if opts.len() > 140
                 || !opts
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || ". -".contains(c))
+                    .all(|c| c.is_ascii_alphanumeric() || ". -=".contains(c))
             {
                 return Err("Неверные настройки".into());
             }
+            services::profile(opts)?;
             win::save("interface.txt", opts.as_bytes())?;
             lib.opts = opts.to_owned();
         }
@@ -210,7 +211,10 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
                 lib.session = Some(engine::start()?)
             }
         }
-        "zap" => services::zap(arg.as_bool().ok_or("Неверная команда")?)?,
+        "zap" => services::zap(
+            arg.as_bool().ok_or("Неверная команда")?,
+            services::profile(&lib.opts).unwrap_or_default(),
+        )?,
         "tg" => services::telegram(arg.as_bool().ok_or("Неверная команда")?)?,
         "tg_link" => services::open_telegram()?,
         _ => return Err("Неизвестная команда".into()),
@@ -249,7 +253,7 @@ fn quit(app: &tauri::AppHandle, confirm: bool) {
     state.cancel();
     lib.session = None;
     drop(lib);
-    let _ = services::zap(false);
+    let _ = services::zap(false, 0);
     let _ = services::telegram(false);
     app.exit(0);
 }
@@ -270,9 +274,20 @@ fn window_op(window: tauri::WebviewWindow, action: String) {
  el('prefs').click();document.querySelector('[data-tab="1"]').click();
  if(!el('settings').open||!el('sample'))throw Error();
   document.querySelector('[data-tab="3"]').click();
- if(!el('pane').innerText.includes('VeyraNetwork'))throw Error();
+ if(!el('pane').innerText.includes('VeyraNetwork') || el('zapProfile').options.length!==24)throw Error();
+ const prior=el('zapProfile').value;
+ el('zapProfile').value='14';el('zapProfile').dispatchEvent(new Event('change',{bubbles:true}));
  document.querySelector('[data-tab="4"]').click();
  if(!el('tgLink'))throw Error();
+ document.querySelector('[data-tab="3"]').click(); if(el('zapProfile').value!=='14')throw Error();
+ el('cancel').click(); await new Promise(r=>setTimeout(r,80)); el('prefs').click();document.querySelector('[data-tab="3"]').click();
+ if(el('zapProfile').value!==prior || !snapshot.options.split(' ').includes('zap-'+prior) && prior!=='0')throw Error();
+ const target=prior==='14'?'23':'14';
+ el('zapProfile').value=target;el('zapProfile').dispatchEvent(new Event('change',{bubbles:true}));
+ el('save').click();
+ for(let i=0;i<60 && el('settings').open;i++)await new Promise(r=>setTimeout(r,50));
+ const saved=await window.__TAURI__.core.invoke('api',{op:'init',arg:null});
+ if(el('settings').open || !saved.options.split(' ').includes('zap-'+target))throw Error();
  el('cancel').click();
  await window.__TAURI__.core.invoke('window_op',{action:'test-ok'});
  }catch{await window.__TAURI__.core.invoke('window_op',{action:'test-error'})}
@@ -449,14 +464,14 @@ fn main() {
     }
     #[cfg(debug_assertions)]
     if args.as_slice() == ["--network-test"] {
-        if let Err(e) = services::zap(true) {
+        if let Err(e) = services::zap(true, 0) {
             eprintln!("{e}");
             std::process::exit(5)
         }
         println!("Network module ready");
         std::thread::sleep(std::time::Duration::from_secs(3));
         let running = services::running();
-        let stopped = services::zap(false).is_ok() && !services::running();
+        let stopped = services::zap(false, 0).is_ok() && !services::running();
         println!("Running after 3s = {running}, stopped = {stopped}");
         if !running || !stopped {
             std::process::exit(6)
@@ -470,7 +485,16 @@ fn main() {
             }
         }
         #[cfg(debug_assertions)]
-        [op] if op == "--ui-test" => run(),
+        [op] if op == "--ui-test" => {
+            Subscription {
+                link: "https://example.org/demo".into(),
+                index: 0,
+                body: "trojan://demo@example.org:443#Demo".into(),
+            }
+            .save()
+            .unwrap();
+            run()
+        }
         [] => run(),
         _ => {}
     }

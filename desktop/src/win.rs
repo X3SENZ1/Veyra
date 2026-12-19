@@ -10,6 +10,10 @@ use windows_sys::Win32::{
     Security::Cryptography::*, Storage::FileSystem::*, System::Threading::*, UI::Shell::*,
 };
 pub fn data() -> PathBuf {
+    #[cfg(debug_assertions)]
+    if std::env::args().any(|a| a == "--ui-test") {
+        return std::env::temp_dir().join("Veyra-UI-fixture-31");
+    }
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("PulsePanel")
 }
 pub fn root() -> PathBuf {

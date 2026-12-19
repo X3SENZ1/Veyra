@@ -155,7 +155,36 @@ fn start(cfg: &Value, active: &mut Option<u16>) -> Res<()> {
     Err("Прокси Telegram не открыл порт".into())
 }
 
+pub const PROFILES: &str = include_str!("../modules/profiles.txt");
+pub fn profile(options: &str) -> Res<usize> {
+    let mut ids = options
+        .split_ascii_whitespace()
+        .filter_map(|s| s.strip_prefix("zap-"));
+    let Some(id) = ids.next() else { return Ok(0) };
+    if ids.next().is_none() && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        if let Ok(index) = id.parse::<usize>() {
+            if index < PROFILES.lines().count() {
+                return Ok(index);
+            }
+        }
+    }
+    Err("Неизвестный профиль Zapret".into())
+}
+#[test]
+fn profile_selection() {
+    assert_eq!(profile("tray 2.0.0").unwrap(), 0);
+    for i in 0..PROFILES.lines().count() {
+        assert_eq!(
+            profile(&format!("tray zap-{i} look=0.auto.0.1")).unwrap(),
+            i
+        )
+    }
+    for bad in ["zap-24", "zap-0 zap-2", "zap--1", "zap-", "zap-ALT"] {
+        assert!(profile(bad).is_err())
+    }
+}
 struct Network {
+    index: usize,
     process: win::Owned,
     stop: win::Owned,
 }
@@ -171,7 +200,14 @@ pub fn running() -> bool {
         .as_ref()
         .is_some_and(|n| !n.process.done(0))
 }
-pub fn zap(on: bool) -> Res<()> {
+pub fn active_profile() -> Option<usize> {
+    NET.lock()
+        .unwrap()
+        .as_ref()
+        .filter(|n| !n.process.done(0))
+        .map(|n| n.index)
+}
+pub fn zap(on: bool, index: usize) -> Res<()> {
     let mut slot = NET.lock().unwrap();
     if let Some(n) = slot.as_ref() {
         if !n.process.done(0) {
@@ -209,8 +245,12 @@ pub fn zap(on: bool) -> Res<()> {
     let key = u64::from_ne_bytes(bytes);
     let stop = win::event(&format!("stop-{key}"), true)?;
     let ready = win::event(&format!("ready-{key}"), true)?;
-    let process = win::elevated_file(&exe, &format!("{} {key}", std::process::id()))?;
-    let n = Network { process, stop };
+    let process = win::elevated_file(&exe, &format!("{} {key} {index}", std::process::id()))?;
+    let n = Network {
+        index,
+        process,
+        stop,
+    };
     for _ in 0..150 {
         if n.process.done(0) {
             break;
