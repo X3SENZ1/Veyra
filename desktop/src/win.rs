@@ -6,32 +6,11 @@ use std::{
     ptr::*,
 };
 use windows_sys::Win32::{
-    Foundation::*,
-    NetworkManagement::IpHelper::*,
-    Networking::WinSock::*,
-    Security::Cryptography::*,
-    Storage::FileSystem::*,
-    System::{Diagnostics::ToolHelp::*, Threading::*},
-    UI::Shell::*,
+    Foundation::*, NetworkManagement::IpHelper::*, Networking::WinSock::*,
+    Security::Cryptography::*, Storage::FileSystem::*, System::Threading::*, UI::Shell::*,
 };
 pub fn data() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("PulsePanel")
-}
-pub fn desktop() -> PathBuf {
-    unsafe {
-        let mut buf = [0u16; 260];
-        if SHGetFolderPathW(
-            null_mut(),
-            CSIDL_DESKTOPDIRECTORY as i32,
-            null_mut(),
-            0,
-            buf.as_mut_ptr(),
-        ) == 0
-        {
-            return PathBuf::from(string(buf.as_ptr()));
-        }
-        PathBuf::from(std::env::var_os("USERPROFILE").unwrap()).join("Desktop")
-    }
 }
 pub fn root() -> PathBuf {
     let dir = std::env::current_exe()
@@ -252,8 +231,29 @@ pub fn event(name: &str, create: bool) -> Res<Owned> {
     }
 }
 pub fn elevated(args: &str) -> Res<Owned> {
+    elevated_file(&std::env::current_exe().unwrap(), args)
+}
+pub fn open_link(url: &str) -> Res<()> {
+    let url = wide(url);
+    if (unsafe {
+        ShellExecuteW(
+            null_mut(),
+            wide("open").as_ptr(),
+            url.as_ptr(),
+            null(),
+            null(),
+            1,
+        )
+    } as usize)
+        <= 32
+    {
+        return Err("Не удалось открыть Telegram".into());
+    }
+    Ok(())
+}
+pub fn elevated_file(file: &Path, args: &str) -> Res<Owned> {
     unsafe {
-        let exe = wide(std::env::current_exe().unwrap());
+        let exe = wide(file);
         let verb = wide("runas");
         let params = wide(args);
         let mut info = SHELLEXECUTEINFOW {
@@ -270,48 +270,6 @@ pub fn elevated(args: &str) -> Res<Owned> {
         } else {
             Ok(Owned(info.hProcess))
         }
-    }
-}
-pub fn matching(path: &Path, kill: bool) -> bool {
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return false;
-        }
-        let _guard = Owned(snap);
-        let mut e = PROCESSENTRY32W {
-            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as _,
-            ..Default::default()
-        };
-        let mut more = Process32FirstW(snap, &mut e);
-        let mut found = false;
-        while more != 0 {
-            if string(e.szExeFile.as_ptr())
-                .eq_ignore_ascii_case(&path.file_name().unwrap().to_string_lossy())
-            {
-                let h = OpenProcess(
-                    PROCESS_QUERY_LIMITED_INFORMATION | if kill { PROCESS_TERMINATE } else { 0 },
-                    0,
-                    e.th32ProcessID,
-                );
-                if !h.is_null() {
-                    let _g = Owned(h);
-                    let mut b = [0u16; 2048];
-                    let mut len = b.len() as u32;
-                    if QueryFullProcessImageNameW(h, 0, b.as_mut_ptr(), &mut len) != 0
-                        && String::from_utf16_lossy(&b[..len as usize]).to_lowercase()
-                            == path.to_string_lossy().to_lowercase()
-                    {
-                        found = true;
-                        if kill {
-                            TerminateProcess(h, 0);
-                        }
-                    }
-                }
-            }
-            more = Process32NextW(snap, &mut e);
-        }
-        found
     }
 }
 pub fn parent(pid: u32) -> Res<Owned> {

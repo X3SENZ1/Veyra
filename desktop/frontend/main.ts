@@ -40,7 +40,6 @@ type Prefs = {
   graphs: boolean;
   motion: boolean;
   mouse: boolean;
-  old: boolean;
 };
 const bridge = (window as any).__TAURI__,
   api = <T = Snapshot>(op: string, arg: unknown = null): Promise<T> =>
@@ -354,7 +353,6 @@ function parsePrefs(s: string): Prefs {
     graphs: !a.includes("no-graphs"),
     motion: !a.includes("no-motion"),
     mouse: !a.includes("passive"),
-    old: a.includes("1.10.4"),
   };
 }
 function encode(p: Prefs) {
@@ -363,7 +361,7 @@ function encode(p: Prefs) {
       p.tray ? "tray" : "quit",
       p.speed ? "speed" : "total",
       p.graphs ? "graphs" : "no-graphs",
-      p.old ? "1.10.4" : "2.0.0",
+      "2.0.0",
       p.motion ? "motion" : "no-motion",
       "look=" + [p.theme, p.hex || "auto", p.shape, p.rate].join("."),
     ].join(" ") + (p.mouse ? "" : " passive")
@@ -976,7 +974,7 @@ const tabs = [
   "О программе",
 ];
 const section = (s: string) => "<h3>" + s + "</h3>";
-const choice = (key: "theme" | "shape" | "rate" | "old", values: string[]) =>
+const choice = (key: "theme" | "shape" | "rate", values: string[]) =>
   '<div class="choices">' +
   values
     .map(
@@ -988,8 +986,7 @@ const choice = (key: "theme" | "shape" | "rate" | "old", values: string[]) =>
         '" class="' +
         (+edit[key] === i ? "choice" : "") +
         '" ' +
-        ((key === "old" && live.zap) ||
-        (key === "rate" && (!edit.motion || edit.shape === 3))
+        (key === "rate" && (!edit.motion || edit.shape === 3)
           ? "disabled"
           : "") +
         ">" +
@@ -1120,13 +1117,13 @@ function drawSettings() {
         }) +
         "<p>Проверка пинга подключается к серверам подписки напрямую через физический адаптер. Они увидят адрес провайдера. Остальной трафик использует обычные маршруты Windows.</p>",
       () =>
-        section("Версия Zapret") +
-        choice("old", ["2.0.0", "1.10.4"]) +
+        section("Встроенный Zapret") +
         details({
           Состояние: live.zap ? "Включён" : "Выключен",
-          Стратегия: "general.bat",
+          Профиль: "General · 2.0.0",
+          Модуль: "VeyraNetwork",
         }) +
-        "<p>Переключатель рядом с кнопкой VPN запускает general.bat из выбранной папки на рабочем столе. Чтобы сменить версию, выключи Zapret.</p>",
+        "<p>При включении Windows запросит права администратора для сетевого модуля. При выходе из Veyra фильтр отключится.</p>",
       () =>
         section("Прокси для Telegram") +
         details({
@@ -1135,19 +1132,23 @@ function drawSettings() {
               ? "Включён"
               : "Порт недоступен"
             : "Выключен",
-          Программа: "TgWsProxy_windows.exe",
+          Модуль: "Встроенный · 1.12.0",
+          Адрес: "127.0.0.1",
           Порт: String(live.port || "Неизвестен"),
         }) +
-        "<p>Запусти TGWSProxy на главной странице и выбери соответствующий MTProto-прокси в Telegram.</p>",
+        "<p>Включи TGWSProxy на главной странице, затем подтверди добавление прокси в Telegram. При выходе из Veyra соединение закроется.</p>" +
+        '<button class="outline" id="tgLink" ' +
+        (live.tg ? "" : "disabled") +
+        ">Открыть в Telegram</button>",
       () =>
         section("Veyra VPN") +
         details({
-          Версия: "3.0.0",
+          Версия: "3.1.0",
           Платформа: "Windows x64",
           Клиент: "Rust · TypeScript · Tauri",
           Ядро: "Xray 26.11.9",
         }) +
-        "<p>Ссылка и список профилей хранятся локально с защитой Windows DPAPI. При выходе VPN отключается, Zapret и TGWSProxy продолжают работать.</p>",
+        "<p>Ссылка и список профилей хранятся локально с защитой Windows DPAPI. При выходе VPN, Zapret и TGWSProxy отключаются.</p>",
     ];
   $("pane").innerHTML = html[tab]();
   $("pane").scrollTop = 0;
@@ -1188,11 +1189,15 @@ $("tabs").onclick = (e) => {
 $("pane").onclick = (e) => {
   const b = (e.target as Element).closest("button");
   if (!b) return;
+  if (b.id === "tgLink") {
+    void api("tg_link").catch((e) => notify(String(e)));
+    return;
+  }
   const { k, v, color } = b.dataset;
   if (color !== undefined) edit.hex = color;
   else if (k) {
     const draft = edit as any;
-    draft[k] = v === undefined ? !draft[k] : k === "old" ? v === "1" : +v;
+    draft[k] = v === undefined ? !draft[k] : +v;
   } else return;
   drawSettings();
 };

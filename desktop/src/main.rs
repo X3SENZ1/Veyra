@@ -2,6 +2,7 @@
 mod engine;
 mod probe;
 mod profiles;
+mod services;
 mod win;
 use profiles::{Profile, Subscription};
 use serde_json::{json, Value as V};
@@ -25,9 +26,6 @@ impl Library {
         if self.session.as_ref().is_some_and(|s| s.worker.done(0)) {
             self.session = None
         }
-    }
-    fn old(&self) -> bool {
-        self.opts.contains("1.10.4")
     }
     fn snapshot(&self) -> V {
         json!({"items":self.items,"selected":self.draft.as_ref().unwrap_or(&self.active).index,"draft":self.draft.is_some(),"saved":!self.active.link.is_empty(),"options":self.opts,"error":self.error})
@@ -130,20 +128,16 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
     }
     if op == "status" {
         let net = win::network()?;
-        let (old, elapsed) = {
+        let elapsed = {
             let Ok(mut lib) = state.lib.try_lock() else {
                 return Ok(V::Null);
             };
             lib.clean();
-            (
-                lib.old(),
-                lib.session.as_ref().map(|s| s.since.elapsed().as_secs()),
-            )
+            lib.session.as_ref().map(|s| s.since.elapsed().as_secs())
         };
-        let port = engine::tg_port();
-        let tg = win::matching(&engine::tg_bin(), false);
+        let (tg, port) = services::telegram_status();
         return Ok(
-            json!({"network":net,"direct":net.direct.as_ref().map(|d|&d.0),"seconds":elapsed,"zap":win::matching(&engine::zap_bin(old),false),"tg":tg,"port":port,"ready":tg&&win::listener(port).is_some()}),
+            json!({"network":net,"direct":net.direct.as_ref().map(|d|&d.0),"seconds":elapsed,"zap":services::running(),"tg":tg,"port":port,"ready":tg}),
         );
     }
     if op == "init" {
@@ -202,11 +196,6 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
             {
                 return Err("Неверные настройки".into());
             }
-            if lib.old() != opts.contains("1.10.4")
-                && win::matching(&engine::zap_bin(lib.old()), false)
-            {
-                return Err("Сначала выключи Zapret".into());
-            }
             win::save("interface.txt", opts.as_bytes())?;
             lib.opts = opts.to_owned();
         }
@@ -221,11 +210,9 @@ fn call(app: &tauri::AppHandle, op: &str, arg: V) -> Res<V> {
                 lib.session = Some(engine::start()?)
             }
         }
-        "zap" | "tg" => engine::service(
-            op == "zap",
-            lib.old(),
-            arg.as_bool().ok_or("Неверная команда")?,
-        )?,
+        "zap" => services::zap(arg.as_bool().ok_or("Неверная команда")?)?,
+        "tg" => services::telegram(arg.as_bool().ok_or("Неверная команда")?)?,
+        "tg_link" => services::open_telegram()?,
         _ => return Err("Неизвестная команда".into()),
     }
     Ok(lib.snapshot())
@@ -262,6 +249,8 @@ fn quit(app: &tauri::AppHandle, confirm: bool) {
     state.cancel();
     lib.session = None;
     drop(lib);
+    let _ = services::zap(false);
+    let _ = services::telegram(false);
     app.exit(0);
 }
 #[tauri::command]
@@ -280,6 +269,10 @@ fn window_op(window: tauri::WebviewWindow, action: String) {
  if(document.querySelectorAll('.server').length!==snapshot.items.length)throw Error();
  el('prefs').click();document.querySelector('[data-tab="1"]').click();
  if(!el('settings').open||!el('sample'))throw Error();
+  document.querySelector('[data-tab="3"]').click();
+ if(!el('pane').innerText.includes('VeyraNetwork'))throw Error();
+ document.querySelector('[data-tab="4"]').click();
+ if(!el('tgLink'))throw Error();
  el('cancel').click();
  await window.__TAURI__.core.invoke('window_op',{action:'test-ok'});
  }catch{await window.__TAURI__.core.invoke('window_op',{action:'test-error'})}
@@ -322,8 +315,11 @@ fn window_op(window: tauri::WebviewWindow, action: String) {
 fn run() {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+    let mut builder = tauri::Builder::default();
+    if !(cfg!(debug_assertions) && std::env::args().any(|a| a == "--ui-test")) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    }
+    builder
         .manage(State {
             lib: Mutex::new(Library::load()),
             ..Default::default()
@@ -451,17 +447,26 @@ fn main() {
         }
         return;
     }
+    #[cfg(debug_assertions)]
+    if args.as_slice() == ["--network-test"] {
+        if let Err(e) = services::zap(true) {
+            eprintln!("{e}");
+            std::process::exit(5)
+        }
+        println!("Network module ready");
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let running = services::running();
+        let stopped = services::zap(false).is_ok() && !services::running();
+        println!("Running after 3s = {running}, stopped = {stopped}");
+        if !running || !stopped {
+            std::process::exit(6)
+        }
+        return;
+    }
     match args.as_slice() {
         [op, pid, key] if op == "--worker" => {
             if engine::worker(pid.parse().unwrap_or(0), key).is_err() {
                 std::process::exit(2)
-            }
-        }
-        [op, old, on] if op == "--zap" => {
-            if let (Ok(old), Ok(on)) = (old.parse(), on.parse()) {
-                if engine::zap_worker(old, on).is_err() {
-                    std::process::exit(2)
-                }
             }
         }
         #[cfg(debug_assertions)]

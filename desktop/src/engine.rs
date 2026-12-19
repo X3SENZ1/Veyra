@@ -4,7 +4,6 @@ use sha2::{Digest, Sha256};
 use std::{
     io::Write,
     os::windows::process::CommandExt,
-    path::PathBuf,
     process::{Child, Command, Stdio},
     thread::sleep,
     time::{Duration, Instant},
@@ -144,92 +143,4 @@ pub fn worker(pid: u32, key: &str) -> Res<()> {
         }
     }
     Ok(())
-}
-pub fn zap_path(old: bool) -> PathBuf {
-    win::desktop().join(if old {
-        "zapret-discord-youtube-1.10.4"
-    } else {
-        "zapret-discord-youtube-2.0.0"
-    })
-}
-pub fn zap_bin(old: bool) -> PathBuf {
-    zap_path(old)
-        .join("bin")
-        .join(if old { "winws.exe" } else { "winws2.exe" })
-}
-pub fn tg_bin() -> PathBuf {
-    win::desktop().join("TgWsProxy_windows.exe")
-}
-pub fn tg_port() -> u16 {
-    std::env::var_os("APPDATA")
-        .and_then(|a| std::fs::read(PathBuf::from(a).join(r"TgWsProxy\config.json")).ok())
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| {
-            v["port"]
-                .as_u64()
-                .and_then(|x| x.try_into().ok())
-                .or_else(|| v["port"].as_str()?.parse().ok())
-        })
-        .unwrap_or(0)
-}
-pub fn zap_worker(old: bool, on: bool) -> Res<()> {
-    let path = zap_bin(old);
-    if on && !win::matching(&path, false) {
-        if !path.is_file() || !zap_path(old).join("general.bat").is_file() {
-            return Err("Не найден Zapret".into());
-        }
-        let shell =
-            PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\cmd.exe");
-        let mut cmd = Command::new(shell)
-            .current_dir(zap_path(old))
-            .args(["/d", "/c", "general.bat"])
-            .env("NO_UPDATE_CHECK", "1")
-            .creation_flags(0x08000000)
-            .spawn()
-            .map_err(|_| "Ошибка Zapret")?;
-        for _ in 0..60 {
-            sleep(Duration::from_millis(200));
-            if win::matching(&path, false) {
-                return Ok(());
-            }
-        }
-        let _ = cmd.kill();
-        let _ = cmd.wait();
-    } else if !on {
-        win::matching(&path, true);
-    }
-    Ok(())
-}
-pub fn service(zap: bool, old: bool, on: bool) -> Res<()> {
-    let p = if zap { zap_bin(old) } else { tg_bin() };
-    if on && !p.is_file() {
-        return Err("Программа не найдена на рабочем столе".into());
-    }
-    if win::matching(&p, false) == on {
-        return Ok(());
-    }
-    if zap {
-        let helper = win::elevated(&format!("--zap {} {}", old, on))?;
-        if !helper.done(20000) {
-            return Err("Истекло время запуска Zapret".into());
-        }
-    } else if on {
-        if win::listener(tg_port()).is_some() {
-            return Err("Порт TGWSProxy занят".into());
-        }
-        Command::new(&p)
-            .current_dir(win::desktop())
-            .creation_flags(0x08000000)
-            .spawn()
-            .map_err(|_| "Ошибка запуска TGWSProxy")?;
-    } else {
-        win::matching(&p, true);
-    }
-    for _ in 0..30 {
-        sleep(Duration::from_millis(180));
-        if win::matching(&p, false) == on {
-            return Ok(());
-        }
-    }
-    Err("Состояние программы не изменилось".into())
 }
