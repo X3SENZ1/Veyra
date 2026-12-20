@@ -1,0 +1,8 @@
+# Source language identification for GitHub Linguist.
+desktop/src/*.rs linguist-language=Rust
+desktop/build.rs linguist-language=Rust
+desktop/frontend/*.ts linguist-language=TypeScript
+desktop/modules/*.c linguist-language=C
+desktop/modules/*.py linguist-language=Python
+desktop/ui/*.html linguist-language=HTML
+desktop/ui/*.css linguist-language=CSS
