@@ -10,7 +10,11 @@
 
 ## Установка
 
-Скачайте [Veyra 3.1 для Windows x64](https://github.com/X3SENZ1/Veyra/releases/download/v3.1.0/Veyra-3.1.0-windows-x64.zip), распакуйте весь архив и запустите Veyra.exe. В комплекте есть Xray, TGWSProxy и модуль Zapret. Для интерфейса нужен Microsoft Edge WebView2.
+Скачайте [установщик Veyra 3.1 для Windows x64](https://github.com/X3SENZ1/Veyra/releases/download/v3.1.0/Veyra-3.1.0-windows-x64-setup.exe) и запустите его. Он установит Veyra, Xray, TGWSProxy, Zapret и при необходимости Microsoft Edge WebView2. Для установки WebView2 может понадобиться интернет. Удалить Veyra можно через список установленных приложений Windows.
+
+Также доступна [портативная версия ZIP](https://github.com/X3SENZ1/Veyra/releases/download/v3.1.0/Veyra-3.1.0-windows-x64.zip). Распакуйте весь архив и запустите Veyra.exe.
+
+Перед запуском новой копии завершите предыдущую через значок в трее.
 
 В разделе «Настройки» → «Zapret» доступны 24 профиля. Выберите профиль и сохраните настройки. Если фильтр уже включён, выключите и снова включите его. Пункт «Активный профиль» показывает, какой профиль используется сейчас.
 
